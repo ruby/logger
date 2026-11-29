@@ -406,14 +406,17 @@ class Logger
   #     logger.debug { "Hello" }
   #   end
   def with_level(severity)
-    prev, level_override[level_key] = level, Severity.coerce(severity)
+    key = level_key
+    had_override = level_override.key?(key)
+    prev = level_override[key]
+    level_override[key] = Severity.coerce(severity)
     begin
       yield
     ensure
-      if prev
-        level_override[level_key] = prev
+      if had_override
+        level_override[key] = prev
       else
-        level_override.delete(level_key)
+        level_override.delete(key)
       end
     end
   end
