@@ -56,6 +56,16 @@ class TestLoggerSeverity < Test::Unit::TestCase
     assert_equal(logger.level, INFO)
   end
 
+  def test_with_level_drops_finished_fibers
+    logger = Logger.new(nil)
+    logger.level = INFO
+    20.times do
+      Thread.new { logger.with_level(ERROR) { } }.join
+    end
+    assert_equal(INFO, logger.level)
+    assert_empty(logger.send(:level_override))
+  end
+
   def test_thread_local_level
     subclass = Class.new(Logger) do
       def level_key
