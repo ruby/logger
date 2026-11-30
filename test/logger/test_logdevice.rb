@@ -373,6 +373,30 @@ class TestLogDevice < Test::Unit::TestCase
     File.unlink(logfile2)
   end
 
+  def test_writes_continue_when_the_active_file_cannot_be_renamed
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "app.log")
+      archive = path + ".0"
+      Dir.mkdir(archive) # A regular file cannot replace a directory.
+      logdev = d(path, shift_age: 2, shift_size: 0, skip_header: true)
+      begin
+        logdev.write("first\n")
+        assert_warning(/log rotation inter-process lock failed/) do
+          logdev.write("second\n")
+          logdev.write("third\n")
+        end
+        assert_equal("first\nsecond\nthird\n", File.read(path))
+
+        Dir.rmdir(archive)
+        logdev.write("fourth\n")
+        assert_equal("first\nsecond\nthird\n", File.read(archive))
+        assert_equal("fourth\n", File.read(path))
+      ensure
+        logdev.close
+      end
+    end
+  end
+
   def test_shifting_age_variants
     logger = Logger.new(@filename, 'daily')
     logger.info('daily')

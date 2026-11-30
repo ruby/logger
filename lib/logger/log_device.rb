@@ -232,8 +232,12 @@ class Logger
     def shift_log_file(shifted)
       stat = @dev.stat
       @dev.close rescue nil
-      File.rename(@filename, shifted)
-      @dev = create_logfile(@filename)
+      begin
+        File.rename(@filename, shifted)
+      ensure
+        # If the rename failed, reopen the existing file for subsequent writes.
+        @dev = create_logfile(@filename)
+      end
       mode, uid, gid = stat.mode, stat.uid, stat.gid
       begin
         @dev.chmod(mode) if mode
