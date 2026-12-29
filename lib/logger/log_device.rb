@@ -231,8 +231,12 @@ class Logger
 
     def shift_log_file(shifted)
       stat = @dev.stat
-      @dev.close rescue nil
+      # Rename before closing @dev: a failed rename (on Windows a destination
+      # held open by another process cannot be replaced) must leave @dev open
+      # and writable. @dev is opened with File::SHARE_DELETE, so renaming the
+      # active log while it is open works.
       File.rename(@filename, shifted)
+      @dev.close rescue nil
       @dev = create_logfile(@filename)
       mode, uid, gid = stat.mode, stat.uid, stat.gid
       begin

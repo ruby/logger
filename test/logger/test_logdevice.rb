@@ -373,6 +373,58 @@ class TestLogDevice < Test::Unit::TestCase
     File.unlink(logfile2)
   end
 
+  # Renaming over a file that another process holds open fails on Windows,
+  # even when that handle uses File::SHARE_DELETE, which is only defined on
+  # Windows. Everywhere else the rename succeeds, so this test is Windows-only.
+  rename_over_open_file_fails = /mswin|mingw/ =~ RUBY_PLATFORM && File.const_defined?(:SHARE_DELETE)
+
+  def test_shifting_size_with_rotated_file_held_open
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "app.log")
+      logdev = d(path, shift_age: 2, shift_size: 100)
+      begin
+        logdev.write("a" * 100 + "\n")
+        logdev.write("rotated once\n")
+        logdev.write("b" * 100 + "\n")
+        assert_file.exist?(path + ".0")
+
+        # A tailing program still holds the rotated file open.
+        reader = File.open(path + ".0", File::RDONLY | File::BINARY | File::SHARE_DELETE)
+        begin
+          class << (stderr = '')
+            alias write concat
+          end
+          $stderr, stderr = stderr, $stderr
+          begin
+            logdev.write("rotate again\n")
+            logdev.write("next line\n")
+          ensure
+            $stderr, stderr = stderr, $stderr
+          end
+
+          # The rename over the held file failed, but the writer must stay usable.
+          assert_match(/log rotation inter-process lock failed/, stderr)
+          assert_no_match(/closed stream/, stderr)
+          assert_no_match(/log writing failed/, stderr)
+          assert_not_predicate(logdev.dev, :closed?)
+          assert_match(/rotate again/, File.read(path))
+          assert_match(/next line/, File.read(path))
+        ensure
+          reader.close
+        end
+
+        # Once the rotated file is released, a later write retries the
+        # rotation and succeeds.
+        logdev.write("after close\n")
+        assert_file.exist?(path + ".0")
+        assert_match(/after close/, File.read(path))
+        assert_match(/next line/, File.read(path + ".0"))
+      ensure
+        logdev.close
+      end
+    end
+  end if rename_over_open_file_fails
+
   def test_shifting_age_variants
     logger = Logger.new(@filename, 'daily')
     logger.info('daily')
