@@ -180,7 +180,7 @@ class Logger
       begin
         File.open(@filename, MODE_TO_OPEN) do |lock|
           lock.flock(File::LOCK_EX) # inter-process locking. will be unlocked at closing file
-          if File.identical?(@filename, lock) and File.identical?(lock, @dev)
+          if File.identical?(@filename, lock) and identical_file?(lock, @dev)
             yield # log shifting
           else
             # log shifted by another process (i-node before locking and i-node after locking are different)
@@ -202,6 +202,14 @@ class Logger
       end
     rescue
       warn("log rotation inter-process lock failed. #{$!}")
+    end
+
+    # File.identical? compares paths on JRuby/Windows, where @dev has no path
+    # after fixup_mode reopens it from the file descriptor.
+    def identical_file?(file1, file2)
+      stat1 = file1.stat
+      stat2 = file2.stat
+      stat1.dev == stat2.dev and stat1.ino == stat2.ino
     end
 
     def shift_log_age

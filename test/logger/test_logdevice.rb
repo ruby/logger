@@ -373,6 +373,24 @@ class TestLogDevice < Test::Unit::TestCase
     File.unlink(logfile2)
   end
 
+  def test_shifting_size_with_pathless_device
+    logdev = d(@filename, shift_age: 1, shift_size: 0)
+    begin
+      dev = logdev.dev
+      pathless = Object.new
+      pathless.define_singleton_method(:write) { |message| dev.write(message) }
+      pathless.define_singleton_method(:close) { dev.close }
+      pathless.define_singleton_method(:stat) { dev.stat }
+      logdev.instance_variable_set(:@dev, pathless)
+      logdev.write("rotated\n")
+      assert_file.exist?(@filename + ".0")
+      assert_match(/rotated/, File.read(@filename))
+    ensure
+      logdev.close
+      File.unlink(@filename + ".0") if File.exist?(@filename + ".0")
+    end
+  end
+
   def test_shifting_age_variants
     logger = Logger.new(@filename, 'daily')
     logger.info('daily')
